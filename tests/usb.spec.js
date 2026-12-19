@@ -74,3 +74,25 @@ for (const [lang, title] of [
     await expect(page.getByTestId('cu-usb-connect')).toBeDisabled();
   });
 }
+
+test('a late empty HTTP snapshot cannot replace a newer socket device', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = (url, options) => {
+      if (!String(url).endsWith('/api/addons/cu-usb/devices')) return original(url, options);
+      return new Promise((resolve) => {
+        window.finishUsbSnapshot = () => resolve(Response.json({ devices: [] }));
+      });
+    };
+  });
+  const { publish } = await setup(page);
+  await page.waitForFunction(() => typeof window.finishUsbSnapshot === 'function');
+  publish({ devices: [cable], connected: false });
+  const device = page.getByTestId('cu-usb-device');
+  await expect(device).toContainText('/dev/ttyUSB0');
+  await page.evaluate(async () => {
+    window.finishUsbSnapshot();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await expect(device).toContainText('/dev/ttyUSB0');
+});

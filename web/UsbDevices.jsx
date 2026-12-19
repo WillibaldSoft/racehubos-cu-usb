@@ -10,14 +10,18 @@ const API_URL = import.meta.env.VITE_API_URL || '';
 export default function UsbDevices({ onLog = () => {} }) {
   const { t } = useTranslation('cu-usb');
   const device = useDevice();
-  const [snapshot, setSnapshot] = useState({ devices: [] });
+  const [snapshot, setSnapshot] = useState(null);
+  const devices = snapshot?.devices ?? [];
   const log = useEffectEvent(onLog);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     fetch(`${API_URL}/api/addons/cu-usb/devices`, { signal: controller.signal })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(t('unavailable')))))
-      .then(setSnapshot)
+      // The socket can publish a newer device list before this request finishes.
+      .then((initial) => {
+        if (!controller.signal.aborted) setSnapshot((current) => current ?? initial);
+      })
       .catch((error) => {
         if (error.name !== 'AbortError') log(error.message);
       });
@@ -43,12 +47,12 @@ export default function UsbDevices({ onLog = () => {} }) {
     <section data-testid="cu-usb-devices" className="space-y-2 px-4 py-3">
       <h3 className="font-medium text-sm">{t('title')}</h3>
       <p className="text-xs text-muted-foreground">{t('hint')}</p>
-      {!snapshot.devices.length && (
+      {!devices.length && (
         <p data-testid="cu-usb-empty" className="text-sm text-muted-foreground">
           {t('empty')}
         </p>
       )}
-      {snapshot.devices.map((port) => {
+      {devices.map((port) => {
         const current = snapshot.connected && snapshot.address === port.address;
         return (
           <div key={port.address} data-testid="cu-usb-device" className="flex items-center justify-between gap-3">
