@@ -24,7 +24,8 @@ export async function probeCu(address, { createSerial = () => new SerialService(
   } finally {
     clearTimeout(timer);
     await link.disconnect().catch(() => {});
-    link.off('data', onData);
+    if (onData) link.off('data', onData);
+    if (onError) link.off('error', onError);
     // Keep error handling until all native port callbacks have settled.
   }
 }
