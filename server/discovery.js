@@ -26,6 +26,16 @@ export class UsbDiscovery {
     };
   }
 
+  publishChanges() {
+    const snapshot = this.snapshot();
+    // Race telemetry changes independently of the USB device picker.
+    const { devices, connected, connecting, address } = snapshot;
+    const key = JSON.stringify([devices, connected, connecting, address]);
+    if (this.lastPublished === key) return;
+    this.lastPublished = key;
+    this.ctx.io.emit('cu-usb:devices', snapshot);
+  }
+
   check() {
     if (this.closed) return Promise.resolve();
     if (this.pending) return this.pending;
@@ -39,7 +49,6 @@ export class UsbDiscovery {
     const {
       services: { controlUnit: cu, sync },
       prisma,
-      io,
     } = this.ctx;
     const ports = await cu.ble.serial.list();
     const addresses = new Set(ports.map((port) => port.address));
@@ -55,7 +64,7 @@ export class UsbDiscovery {
     }
     if (this.closed) return;
     this.devices = [...this.verified.values()];
-    io.emit('cu-usb:devices', this.snapshot());
+    this.publishChanges();
     if (
       !this.devices.length ||
       cu.ble.manualDisconnect ||
@@ -87,7 +96,7 @@ export class UsbDiscovery {
       update: { lastConnected: new Date() },
       create: { address: device.address, name: 'Control Unit USB', type: 'cu', lastConnected: new Date() },
     });
-    io.emit('cu-usb:devices', this.snapshot());
+    this.publishChanges();
   }
 
   close() {

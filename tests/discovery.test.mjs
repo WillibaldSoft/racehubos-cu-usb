@@ -162,3 +162,42 @@ test('a connection selected while loading preferences is not replaced', async ()
     f.discovery.close();
   }
 });
+
+test('a denied port is a negative probe and cleanup still runs', async () => {
+  const serial = new EventEmitter();
+  let disconnected = false;
+  serial.connect = async () => {
+    throw new Error('EACCES');
+  };
+  serial.disconnect = async () => {
+    disconnected = true;
+  };
+  assert.equal(await probeCu('usb:COM3', { createSerial: () => serial }), false);
+  assert.equal(disconnected, true);
+});
+
+test('unchanged scans stay quiet while new clients and topology changes receive updates', async () => {
+  const f = fixture({ auto: false });
+  try {
+    const updates = [];
+    f.ctx.io.on('cu-usb:devices', (state) => updates.push(state));
+    await f.discovery.check();
+    await f.discovery.check();
+    assert.equal(updates.length, 1);
+    const client = new EventEmitter();
+    let received;
+    client.on('cu-usb:devices', (state) => {
+      received = state;
+    });
+    f.ctx.io.emit('connection', client);
+    assert.equal(received.devices[0].address, 'usb:COM3');
+    f.cu.ble.connecting = true;
+    await f.discovery.check();
+    assert.equal(updates.length, 2);
+    f.ports([]);
+    await f.discovery.check();
+    assert.deepEqual(updates[2].devices, []);
+  } finally {
+    f.discovery.close();
+  }
+});
